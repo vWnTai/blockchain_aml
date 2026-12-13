@@ -1,8 +1,10 @@
-# 🔎 AML Observatory — Hiểu Blockchain và AML từ hai file Python
+# 🔎 AML Observatory — Mô phỏng Blockchain và phát hiện giao dịch bất thường
 
 > **Tài liệu dành cho người mới:** đọc từ trên xuống để hiểu chương trình làm gì, dữ liệu đi đâu, mỗi hàm giải quyết việc gì và vì sao kết quả xuất hiện như vậy.
 >
-> Được đối chiếu với [`aml_core.py`](aml_core.py) và [`aml_observatory.py`](aml_observatory.py), đồng thời chạy kiểm chứng các ví dụ. Các con số AML dưới đây là quy tắc của bài mô phỏng, không phải ngưỡng pháp lý hay kết luận một người đã rửa tiền.
+> Hướng dẫn CLI sử dụng [`aml_core.py`](aml_core.py) và [`aml_observatory.py`](aml_observatory.py). Phiên bản API tiếng Anh [`aml_core_en.py`](aml_core_en.py) được giới thiệu ở phần 1.4 và là phiên bản đối chiếu trong báo cáo. Các con số AML là tham số mô phỏng, không phải ngưỡng pháp lý hoặc xác suất rửa tiền.
+
+**Báo cáo mới nhất:** [Báo cáo hoàn chỉnh](baocao_hoan_chinh.docx), có cơ sở lý thuyết về phát hiện bất thường, danh mục từ viết tắt, danh mục hình ảnh, danh mục 18 bảng và tài liệu tham khảo. Xem [phạm vi kiểm chứng](#kiem-chung) trước khi sử dụng số liệu trong thuyết trình.
 
 ```mermaid
 flowchart LR
@@ -41,6 +43,8 @@ flowchart LR
 | Đối chiếu với kết quả chạy thật | [12. Giải mã dữ liệu mẫu](#demo) |
 | Thực hành từng bước | [13. Bài thực hành](#thuc-hanh) |
 | Tránh hiểu nhầm và xử lý lỗi | [14. Giới hạn](#gioi-han), [15. Câu hỏi thường gặp](#hoi-dap) |
+| Phân biệt kiểm thử hai phiên bản lõi | [16. Kiểm chứng và tái lập](#kiem-chung) |
+| Tìm báo cáo và nguồn học thuật | [17. Báo cáo và tài liệu tham khảo](#tai-lieu) |
 
 **Lộ trình khuyên dùng:** chạy demo → đọc khái niệm → theo một giao dịch → học mật mã → tự tính AML → mở code theo bảng hàm.
 
@@ -52,13 +56,20 @@ flowchart LR
 
 ```text
 blockchain_aml/
-├── aml_core.py            # Lõi xử lý, có thể import để tái sử dụng
-├── aml_observatory.py     # Chương trình chạy bằng dòng lệnh
-├── README.md              # Tài liệu hướng dẫn từ đầu này
-└── TAI_LIEU_KY_THUAT.md   # Tài liệu kỹ thuật có sẵn để tham khảo thêm
+├── aml_core.py                  # Lõi có tên API tiếng Việt, được CLI sử dụng
+├── aml_core_en.py               # Lõi có tên API tiếng Anh, dùng đối chiếu báo cáo
+├── aml_observatory.py           # Menu dòng lệnh và kịch bản demo
+├── test_aml.py                  # 17 bài kiểm thử cho aml_core.py
+├── AMLCore.sol                 # Bản chuyển thể Solidity riêng
+├── web_hoc/                    # Trang minh họa học tập, có engine JavaScript riêng
+├── README.md                   # Hướng dẫn chạy và đọc chương trình
+├── TAI_LIEU_KY_THUAT.md         # Tài liệu kỹ thuật bổ sung
+├── baocao_hoan_chinh.docx       # Báo cáo đã cập nhật các danh mục và nguồn
+├── GHI_CHU_CAI_THIEN_BAO_CAO.md # Các điểm cần nắm khi bảo vệ
+└── .report_review/             # Tập lệnh và bằng chứng kiểm chứng đi kèm báo cáo
 ```
 
-Hướng dẫn này bám vào hành vi thực tế của hai file Python. `__pycache__/` là cache do Python tạo, không phải phần cần đọc hay đưa lên Git.
+Phần 2–15 dùng tên API tiếng Việt để khớp CLI; phần 1.4 giúp tra sang phiên bản tiếng Anh. Solidity và trang web là các bản triển khai riêng, chưa nằm trong phạm vi kiểm chứng Python bên dưới. `__pycache__/` là cache do Python tạo.
 
 ### 1.2. Chuẩn bị môi trường
 
@@ -76,7 +87,7 @@ python -m venv .venv
 
 Các lệnh tiếp theo dùng `python` để ngắn gọn. Nếu dùng môi trường ảo nhưng chưa kích hoạt, thay `python` bằng `.\.venv\Scripts\python.exe` như trên.
 
-### 1.3. Bốn cách chạy chính
+### 1.3. Các cách chạy chính
 
 | Lệnh | Hành vi |
 |---|---|
@@ -84,6 +95,8 @@ Các lệnh tiếp theo dùng `python` để ngắn gọn. Nếu dùng môi trư
 | `python aml_observatory.py --demo` | Tạo dữ liệu mẫu, in toàn bộ báo cáo và kiểm tra chuỗi, rồi kết thúc. |
 | `python aml_observatory.py --trong` | Chỉ tạo genesis block, sau đó mở menu để bạn tự thao tác. |
 | `python aml_core.py` | Chạy ví dụ ngắn Alice → Bob → Carol → Alice trong file lõi. |
+| `python aml_core_en.py` | Chạy ví dụ ba ví bằng phiên bản API tiếng Anh: điểm 0, 35, 70 và 1 SAR. |
+| `python test_aml.py` | Chạy 17 bài kiểm thử độc lập cho `aml_core.py`; không cần cài pytest. |
 
 Có thể dùng `python aml_observatory.py --trong --demo` để in hệ thống rỗng rồi thoát. `python aml_observatory.py --help` hiển thị trợ giúp tham số.
 
@@ -98,6 +111,61 @@ Kiểm tra blockchain: HỢP LỆ
 ```
 
 Khóa được sinh mới mỗi lần chạy nên chữ ký, hash và nonce của những block phụ thuộc khóa có thể khác nhau. Số lượng ví, số tiền, thời gian và điểm trong demo vẫn đối chiếu được.
+
+### 1.4. Đối chiếu API tiếng Việt và tiếng Anh
+
+CLI hiện import `aml_core.py`, không tự chuyển sang `aml_core_en.py`. Hai mô-đun cùng có lớp `AMLCore`, nhưng tên tham số, trường giao dịch và mã lý do khác nhau; cần dùng đúng API của mô-đun đã import.
+
+| Nghiệp vụ | `aml_core.py` | `aml_core_en.py` |
+|---|---|---|
+| Khởi tạo với độ khó thấp | `AMLCore(do_kho=1)` | `AMLCore(difficulty=1)` |
+| Tạo ví | `tao_vi(ten)` | `create_wallet(name)` |
+| Cấp coin giả | `cap_coin(ten, gia_tri)` | `mint_coins(name, value)` |
+| Chuyển tiền | `chuyen_tien(vi_gui, vi_nhan, gia_tri)` | `transfer(sender, receiver, value)` |
+| Giữ giao dịch trong pool | `tu_dong_dao=False` | `auto_mine=False` |
+| Đào pool | `dao_block()` | `mine_block()` |
+| Phân tích AML | `phan_tich(tx)` | `analyze(tx)` |
+| Tăng thời gian | `tang_thoi_gian(so_giay)` | `advance_time(seconds)` |
+| Bật/tắt theo dõi | `doi_theo_doi(ten)` | `toggle_watchlist(name)` |
+| Bật/tắt đóng băng | `doi_dong_bang(ten)` | `toggle_freeze(name)` |
+| Lấy lịch sử chuyển tiền | `lay_giao_dich(gom_mempool=False)` | `get_transfers(include_mempool=False)` |
+| Kiểm tra chuỗi | `kiem_tra_chuoi()` | `verify_chain()` |
+| Xuất SAR JSON | `xuat_bao_cao_sar(duong_dan)` | `export_sar_reports(file_path)` |
+| Số dư, chuỗi, SAR | `so_du`, `chuoi`, `bao_cao_sar` | `balances`, `chain`, `sar_reports` |
+
+| Dữ liệu | Phiên bản tiếng Việt | Phiên bản tiếng Anh |
+|---|---|---|
+| Khóa chỉ loại giao dịch | `loai` | `type` |
+| Tạo ví / cấp coin / chuyển tiền | `TAO_VI`, `CAP_COIN`, `CHUYEN_TIEN` | `CREATE_WALLET`, `MINT`, `TRANSFER` |
+| Tên ví trong giao dịch tạo ví | `vi` | `wallet` |
+| Kết quả đánh giá | `diem`, `muc`, `ly_do` | `score`, `risk_level`, `reasons` |
+| Mỗi lý do trả về | `(ma, diem, giai_doan, mo_ta)` | `(code, points, stage, description)` |
+
+Ví dụ tối thiểu dùng phiên bản tiếng Anh:
+
+```python
+from aml_core_en import AMLCore
+
+system = AMLCore(difficulty=1)
+for name in ("Alice", "Bob", "Carol"):
+    system.create_wallet(name, auto_mine=False)
+system.mint_coins("Alice", "2000", auto_mine=False)
+system.mine_block()
+
+scores = []
+for sender, receiver, amount in (
+    ("Alice", "Bob", "100"),
+    ("Bob", "Carol", "90"),
+    ("Carol", "Alice", "80"),
+):
+    tx = system.transfer(sender, receiver, amount)
+    scores.append(system.analyze(tx)["score"])
+
+assert scores == [0, 35, 70]
+assert len(system.sar_reports) == 1
+assert system.verify_chain()[0]
+print(scores)  # [0, 35, 70]
+```
 
 <a id="khai-niem"></a>
 
@@ -124,13 +192,29 @@ Hãy tưởng tượng chương trình là một cuốn sổ chuyển tiền có
 
 **Ba câu hỏi khác nhau mà chương trình trả lời:**
 
-1. **Có được tạo lệnh chuyển không?** Kiểm tra ví tồn tại, ví gửi không bị đóng băng, số tiền hợp lệ và đủ số dư dự kiến.
+1. **Có được tạo lệnh chuyển không?** Kiểm tra ví tồn tại, cả ví gửi lẫn ví nhận không bị đóng băng, số tiền hợp lệ và đủ số dư dự kiến.
 2. **Lịch sử có nhất quán không?** Kiểm tra liên kết hash, Merkle Root, PoW, chữ ký và phát lại số dư.
 3. **Hành vi có đáng chú ý không?** Chấm điểm bằng các quy tắc AML.
 
 Một giao dịch có chữ ký hợp lệ vẫn có thể bị chấm rủi ro cao. Ngược lại, điểm AML bằng 0 không thay thế việc kiểm tra chữ ký hay số dư.
 
-### Một ít Python cần biết
+### 2.1. Phát hiện giao dịch bất thường là gì?
+
+Phát hiện bất thường tìm những quan sát hoặc mẫu hành vi khác với cơ sở so sánh đã chọn. Trong đề tài, cơ sở này là các luật và ngưỡng đặt sẵn; chương trình chưa học hồ sơ giao dịch bình thường cho từng ví.
+
+| Dạng bất thường | Cách hiểu | Liên hệ với mô hình |
+|---|---|---|
+| Đơn lẻ | Một quan sát khác biệt khi xét riêng | Giá trị chuyển lớn; luật `GIA_TRI_LON` chỉ dùng ngưỡng chung 1000 coin, chưa so với lịch sử cá nhân. |
+| Theo ngữ cảnh | Cần bối cảnh để hiểu ý nghĩa của một giao dịch | Chuyển 80 coin sau khi vừa nhận 90 coin; `CHUYEN_TIEP_NHANH` xét dòng tiền vào gần đây. |
+| Tập thể | Nhiều giao dịch liên quan tạo thành mẫu đáng chú ý | Chia nhỏ 3 khoản 400 coin hoặc một chuỗi chuyển tiền khép vòng. |
+
+Cách phân loại tham khảo [Chandola, Banerjee và Kumar (2009), mục 2.2](https://arindam.cs.illinois.edu/papers/09/anomaly.pdf); các ví dụ trong bảng được liên hệ với code của đề tài.
+
+Các hướng tiếp cận gồm luật cố định, mô hình thống kê và học máy. Học có giám sát dùng dữ liệu có nhãn; phát hiện ngoại lệ không giám sát tìm các quan sát khác biệt trong dữ liệu chưa có nhãn; phát hiện tính mới xây dựng mô hình từ dữ liệu bình thường rồi đánh giá quan sát mới. Tham khảo [phân biệt outlier detection và novelty detection](https://scikit-learn.org/stable/modules/outlier_detection.html). Hai lõi Python hiện dùng **luật cố định kết hợp truy vết đồ thị**, không huấn luyện mô hình học máy.
+
+Một giao dịch bất thường chưa phải bằng chứng rửa tiền. Cần xem bối cảnh, nhiều dấu hiệu và kết quả thẩm định; [FINTRAC](https://fintrac-canafe.canada.ca/guidance-directives/transaction-operation/indicators-indicateurs/vc_mltf-eng) cũng phân biệt dấu hiệu cảnh báo với việc xác lập nghi vấn. Điểm cao trong mô phỏng chỉ kích hoạt SAR nội bộ.
+
+### 2.2. Một ít Python cần biết
 
 ```python
 tx = {"from": "Alice", "to": "Bob", "amount": "25.00"}
@@ -204,7 +288,7 @@ Khi chạy `python aml_core.py`, Python thực hiện ví dụ cuối file. Khi 
 | `chuoi` | `list`, `[]` | Danh sách block; constructor lập tức thêm genesis. |
 | `mempool` | `list`, `[]` | Các giao dịch chờ, giữ thứ tự thêm vào. |
 | `vi_theo_doi` | `set`, rỗng | Danh sách ví được gắn cờ thủ công. |
-| `vi_dong_bang` | `set`, rỗng | Danh sách ví bị chặn tạo lệnh gửi mới. |
+| `vi_dong_bang` | `set`, rỗng | Danh sách ví bị chặn tham gia lệnh chuyển tiền mới ở cả chiều gửi và nhận. |
 | `bao_cao_sar` | `list`, `[]` | Các báo cáo tự sinh lúc áp dụng giao dịch có điểm từ 60. |
 | `thoi_gian` | `int`, `0` | Đồng hồ mô phỏng, đơn vị giây. |
 | `_tx_counter` | `int`, `0` | Cấp mã giao dịch tăng dần, bắt đầu từ 1 sau genesis. |
@@ -361,8 +445,9 @@ Theo thứ tự trong `chuyen_tien`:
 2. Ví nhận tồn tại trong trạng thái dự kiến.
 3. Hai tên ví khác nhau.
 4. Ví gửi không nằm trong `vi_dong_bang`.
-5. Số tiền đi qua `doc_so_tien` thành công.
-6. Số dư dự kiến của ví gửi đủ để trả.
+5. Ví nhận không nằm trong `vi_dong_bang`.
+6. Số tiền đi qua `doc_so_tien` thành công.
+7. Số dư dự kiến của ví gửi đủ để trả.
 
 Trong các trường hợp bị từ chối tại đây, chưa cộng 10 giây, chưa cấp mã và chưa thêm giao dịch.
 
@@ -531,6 +616,8 @@ flowchart TD
 
 Nếu xem các hash thử có phân bố đều, xác suất đạt mỗi lần khoảng `1 / 16**do_kho`; số lần thử kỳ vọng khoảng `16**do_kho`. Độ khó 3 tương ứng khoảng 4096 lần thử trung bình, không bảo đảm lần chạy nào cũng đúng 4096.
 
+Nonce bắt đầu từ 0 nên số lần thử thực tế bằng **`nonce + 1`**. Đo thời gian `_dao_va_them_block` hoặc `_mine_and_append_block` chỉ đo bước đóng gói và đào, không bao gồm toàn bộ chi phí ký, xác minh và phân tích AML.
+
 Độ khó 0 tạo tiền tố rỗng `""`; mọi chuỗi đều bắt đầu bằng tiền tố rỗng nên nonce 0 được chấp nhận. Chế độ này tiện cho thực hành nhanh. Chương trình không có thưởng đào, phí giao dịch hay điều chỉnh độ khó tự động.
 
 <a id="quy-tac"></a>
@@ -563,25 +650,27 @@ Khi phân tích sau đào, các tx trước trong cùng block cũng thuộc lị
 
 ### 7.2. Bảng quy tắc
 
-Thứ tự dưới đây khớp phần in quy tắc trong giao diện. Comment đánh số bên trong lõi đặt quy tắc lan truyền ở vị trí khác; hãy đối chiếu bằng **mã lý do**.
+Thứ tự dưới đây khớp phần in quy tắc trong giao diện. Cột tiếng Anh giúp đối chiếu với `aml_core_en.py` và báo cáo.
 
-| STT | Mã lý do | Điều kiện chính xác | Điểm |
-|---|---|---|---|
-| 1 | `VI_THEO_DOI` | Ví gửi **hoặc** ví nhận nằm trong danh sách theo dõi hiện tại. | +60 |
-| 2 | `LAN_TRUYEN_RUI_RO` | Không có bên nào bị theo dõi trực tiếp; ví gửi có đường tiền lịch sử từ ví theo dõi dài 1 hoặc 2 bước. | F1 +40; F2 +20 |
-| 3 | `GIA_TRI_LON` | Khoản hiện tại từ 1000 coin trở lên. | +30 |
-| 4 | `CHIA_NHO` | Khoản hiện tại dưới 1000; có ít nhất 3 khoản gửi dưới 1000 và tổng các khoản nhỏ từ 1000, trong `cac_lan_gui`. | +35 |
-| 5 | `PHAN_TAN` | Gửi đến ít nhất 3 ví nhận phân biệt trong `cac_lan_gui`. | +20 |
-| 6 | `TAN_SUAT` | Ít nhất 5 lần gửi trong `cac_lan_gui`. | +20 |
-| 7 | `CHUYEN_TIEP_NHANH` | Tổng vừa nhận trong `gan_day` lớn hơn 0 và khoản gửi hiện tại ít nhất bằng 80% tổng đó. | +35 |
-| 8 | `VONG_TRON` | Có đường theo thời gian từ ví nhận về ví gửi trong `gan_day`; tx hiện tại đóng vòng. | +35 |
+| STT | Mã tiếng Việt | Mã tiếng Anh | Điều kiện chính xác | Điểm |
+|---|---|---|---|---|
+| 1 | `VI_THEO_DOI` | `WATCHLIST` | Ví gửi **hoặc** ví nhận nằm trong danh sách theo dõi hiện tại. | +60 |
+| 2 | `LAN_TRUYEN_RUI_RO` | `TAINT_PROPAGATION` | Không có bên nào bị theo dõi trực tiếp; ví gửi có đường tiền lịch sử từ ví theo dõi dài 1 hoặc 2 bước. | F1 +40; F2 +20 |
+| 3 | `GIA_TRI_LON` | `LARGE_AMOUNT` | Khoản hiện tại từ 1000 coin trở lên. | +30 |
+| 4 | `CHIA_NHO` | `STRUCTURING` | Khoản hiện tại dưới 1000; có ít nhất 3 khoản gửi dưới 1000 và tổng các khoản nhỏ từ 1000, trong `cac_lan_gui`. | +35 |
+| 5 | `PHAN_TAN` | `FAN_OUT` | Gửi đến ít nhất 3 ví nhận phân biệt trong `cac_lan_gui`. | +20 |
+| 6 | `TAN_SUAT` | `HIGH_FREQUENCY` | Ít nhất 5 lần gửi trong `cac_lan_gui`. | +20 |
+| 7 | `CHUYEN_TIEP_NHANH` | `PASS_THROUGH` | Tổng vừa nhận trong `gan_day` lớn hơn 0 và khoản gửi hiện tại ít nhất bằng 80% tổng đó. | +35 |
+| 8 | `VONG_TRON` | `ROUND_TRIP` | Có đường theo thời gian từ ví nhận về ví gửi trong `gan_day`; tx hiện tại đóng vòng. | +35 |
 
 `VI_THEO_DOI` và `LAN_TRUYEN_RUI_RO` nằm trong `if/else`, nên không cộng cùng nhau. F1 và F2 là hai mức của cùng một quy tắc. Các quy tắc khác cộng độc lập.
+
+`GIAI_DOAN_RUA_TIEN` / `ML_STAGE_MAP` gắn nhãn giải thích cho từng mã: giá trị lớn và chia nhỏ được gắn Placement; taint, phân tán, tần suất, chuyển tiếp và vòng tròn được gắn Layering; theo dõi trực tiếp là “Định danh đối tượng”. Đây là ánh xạ của đề tài, không phải bảng phân loại tự động do FATF ban hành. Các luật có thể cùng phản ánh một chuỗi hành vi, nên điểm cộng không đồng nghĩa với các bằng chứng độc lập.
 
 ### 7.3. Tổng hợp điểm và hành động
 
 ```python
-diem = min(100, sum(d for _, d, _ in ly_do))
+diem = min(100, sum(item[1] for item in ly_do))
 muc = "CAO" if diem >= 60 else "TRUNG BINH" if diem >= 30 else "THAP"
 ```
 
@@ -605,9 +694,9 @@ Giá trị trả về có dạng:
     "diem": 75,
     "muc": "CAO",
     "ly_do": [
-        ("CHIA_NHO", 35, "..."),
-        ("PHAN_TAN", 20, "..."),
-        ("TAN_SUAT", 20, "..."),
+        ("CHIA_NHO", 35, "Placement", "..."),
+        ("PHAN_TAN", 20, "Layering", "..."),
+        ("TAN_SUAT", 20, "Layering", "..."),
     ],
 }
 ```
@@ -695,7 +784,7 @@ Mỗi SAR chứa:
 |---|---|
 | Nhận diện | `sar_id`, `block_index`, `tx_id`, `time` |
 | Giao dịch | `from`, `to`, `amount` |
-| Đánh giá | `diem`, `muc`, `ly_do` gồm `ma`, `diem`, `mo_ta` |
+| Đánh giá | `diem`, `muc`, `ly_do` gồm `ma`, `diem`, `giai_doan`, `mo_ta` |
 | Xử lý | `trang_thai = "CHO_XU_LY"` |
 
 `xuat_bao_cao_sar(duong_dan)` ghi **danh sách SAR hiện có** ra JSON UTF-8, thụt lề 2 khoảng trắng, rồi trả số báo cáo. Nó không xuất toàn bộ blockchain, không chấm lại tất cả giao dịch, không tự gửi báo cáo ra ngoài. Hai file chưa có chức năng cập nhật trạng thái xử lý SAR.
@@ -915,7 +1004,7 @@ Thực hiện vòng đời ở phần 5. Trả tx, không trả trực tiếp đ
 |---|---|---|
 | `tang_thoi_gian(so_giay)` | Cộng số nguyên không âm vào đồng hồ. | Không tạo tx/block; số 0 được phép. |
 | `doi_theo_doi(ten)` | Nếu có thì bỏ khỏi set, nếu chưa có thì thêm. | Đây là bật/tắt, không phải luôn bật. Kiểm tra ví kể cả mempool. |
-| `doi_dong_bang(ten)` | Tương tự, thêm/bỏ khỏi tập đóng băng. | Chặn lệnh gửi mới; ví vẫn có thể nhận tiền. |
+| `doi_dong_bang(ten)` | Tương tự, thêm/bỏ khỏi tập đóng băng. | Chặn yêu cầu chuyển tiền mới có ví này ở bên gửi hoặc bên nhận. |
 
 Hai tập theo dõi và đóng băng độc lập. Theo dõi không tự đóng băng, đóng băng không tự gắn cờ theo dõi. Các thao tác này không tạo sự kiện trên blockchain.
 
@@ -1107,7 +1196,7 @@ print(ly_do)  # Sai Merkle Root ở block #3: ...
 
 `assert dieu_kien` yêu cầu điều kiện đúng, sai thì Python báo lỗi. Lệnh `_trang_thai_du_kien` ở đây được gọi để quan sát nội bộ trong bài học.
 
-### 13.3. Thực hành đóng băng và kiểm tra ví vẫn nhận được
+### 13.3. Thực hành đóng băng hai chiều
 
 Trong một phiên Python mới:
 
@@ -1118,17 +1207,24 @@ he_thong = AMLCore(do_kho=0)
 he_thong.tao_vi("A")
 he_thong.tao_vi("B")
 he_thong.cap_coin("A", "100")
+he_thong.cap_coin("B", "20")
 he_thong.doi_dong_bang("B")
 
-he_thong.chuyen_tien("A", "B", "25")  # B vẫn nhận được
-try:
-    he_thong.chuyen_tien("B", "A", "1")
-except ValueError as loi:
-    print(loi)  # B đang bị tạm đóng băng...
+for nguon, dich in (("A", "B"), ("B", "A")):
+    try:
+        he_thong.chuyen_tien(nguon, dich, "1")
+    except ValueError as loi:
+        print(loi)  # Bị chặn ở cả chiều nhận lẫn chiều gửi
+    else:
+        raise AssertionError("Ví đóng băng không được tham gia lệnh mới")
 
 he_thong.doi_dong_bang("B")  # Gọi lần hai để mở khóa
-he_thong.chuyen_tien("B", "A", "1")  # Lúc này được phép
+he_thong.chuyen_tien("A", "B", "25")
+he_thong.chuyen_tien("B", "A", "1")  # Cả hai chiều được phép trở lại
+assert he_thong.kiem_tra_chuoi()[0]
 ```
+
+Đây là chặn yêu cầu mới tại `chuyen_tien`, không phải hủy giao dịch đã chờ trong mempool. `cap_coin` cũng không bị kiểm soát bởi trạng thái đóng băng.
 
 ### 13.4. Thử xuất báo cáo mẫu
 
@@ -1155,12 +1251,22 @@ File JSON là bản xuất báo cáo, không phải bản lưu có thể nhập 
 | Tính nguyên tử khi đào | Pool bị xóa và block được thêm trước khi áp dụng xong mọi tx; không có rollback. | Nếu trạng thái bị sửa tay hoặc áp dụng phát sinh lỗi, có thể có trạng thái dở dang. |
 | Kiểm tra lịch sử | Kiểm tra các bất biến đã nêu, nhưng chưa phải bộ kiểm tra schema đầy đủ. | Ví dụ chưa đối chiếu thời gian từng tx với block, chưa đối chiếu bảng public key đang lưu với bảng phát lại, chưa khóa chặt cấu trúc genesis thành đúng một tx đặc biệt. |
 | Chính sách AML | Danh sách theo dõi/đóng băng ở RAM và có thể thay đổi. | Muốn tái dựng đánh giá đúng chính sách quá khứ cần lưu lịch sử phiên bản chính sách. |
-| Đóng băng | Chặn tạo lệnh gửi mới; không hủy pool đã tồn tại. | Nếu muốn chặn cả lệnh chờ, phải định nghĩa và triển khai chính sách xử lý riêng. |
+| Đóng băng | Chặn yêu cầu chuyển tiền mới ở cả chiều gửi và nhận; không hủy pool đã tồn tại, không chặn cấp coin. | Nếu muốn chặn cả lệnh chờ, phải kiểm tra lại trước xác nhận và định nghĩa cách xử lý các giao dịch phụ thuộc. |
 | Chấm điểm | Quy tắc cố định, không có mô hình ML hay xác suất thống kê. | 70/100 là tổng điểm quy tắc, không có nghĩa xác suất rửa tiền 70%. |
 | Truy vết | Liên kết các lần chuyển theo thời gian, tối đa hai bước cho lan truyền AML. | Chưa định danh từng coin hay lượng tiền có nguồn gốc cụ thể. |
 | Hiệu năng | Nhiều thao tác quét lại toàn lịch sử; PoW chạy đồng bộ. | Dữ liệu lớn hoặc độ khó cao sẽ làm giao diện chờ lâu. |
 
 Các giới hạn này giúp phân biệt điều đã triển khai với hướng phát triển. Không cần sửa code để chạy các bài thực hành trong tài liệu.
+
+Ba phép thử bổ sung trên `aml_core_en.py` đã làm rõ phạm vi bảo vệ:
+
+| Phép thử | Hành vi quan sát được | Giới hạn cần ghi nhận |
+|---|---|---|
+| Xếp A → B 10 coin vào pool, đóng băng B rồi đào | B vẫn nhận 10 coin. | `mine_block()` chưa kiểm tra lại freeze. |
+| Phân tích một tx 0 điểm, thêm ví gửi vào watchlist rồi phân tích lại | Điểm đổi thành 60; SAR vẫn có 0 bản ghi. | Cạnh giao dịch được lọc theo quá khứ, nhưng chính sách theo dõi là trạng thái hiện tại. |
+| Sửa MINT, tính lại Merkle Root, đào lại chuỗi và sửa cả số dư tương ứng | `verify_chain()` có thể trả về `True`. | MINT không ký và chưa kiểm tra quyền phát hành; không có điểm neo lịch sử độc lập. |
+
+Các phép thử này được ghi riêng trong bằng chứng báo cáo, không tính là kết quả chứng minh mô hình chống được mọi cách sửa lịch sử. Xem [tập lệnh kiểm chứng](#kiem-chung) để tái lập.
 
 <a id="hoi-dap"></a>
 
@@ -1190,7 +1296,7 @@ Xem các lệnh chờ trước đó. Số dư để tạo lệnh mới là số 
 
 ### Ví bị theo dõi sao vẫn chuyển được?
 
-Theo dõi tạo tín hiệu điểm +60. Muốn chặn lệnh gửi mới cần dùng thao tác đóng băng riêng. Giao dịch được chấm điểm sau khi đã vào block.
+Theo dõi tạo tín hiệu điểm +60. Muốn chặn yêu cầu chuyển tiền mới ở cả chiều gửi và nhận cần dùng thao tác đóng băng riêng. Giao dịch được chấm điểm sau khi đã vào block.
 
 ### Điểm cảnh báo đổi nhưng số SAR không đổi
 
@@ -1221,3 +1327,77 @@ Bạn đã sửa dữ liệu thật trong phiên mô phỏng. Chương trình kh
 5. Áp dụng tx cập nhật số dư, chấm 8 quy tắc và lập SAR nếu từ 60 điểm.
 6. Truy vết phải theo thời gian; kiểm tra toàn vẹn phát lại lịch sử và kiểm tra chữ ký.
 7. Dùng demo để chứng minh từng bước bằng số liệu, rồi nêu rõ các giới hạn của mô phỏng.
+
+<a id="kiem-chung"></a>
+
+## 16. Kiểm chứng tự động và tái lập kết quả
+
+### 16.1. Phân biệt mô-đun được kiểm thử
+
+| Bộ kiểm chứng | Mô-đun đích | Kết quả đối chiếu ngày 13/12/2026 | Phạm vi |
+|---|---|---|---|
+| [`test_aml.py`](test_aml.py) | `aml_core.py` | **17 PASS, 0 FAIL** | Ví, số dư, chữ ký, đóng băng hai chiều, pool, một số luật AML và trường `giai_doan`. |
+| [`.report_review/verify_report.py`](.report_review/verify_report.py) | `aml_core_en.py` | **26 PASS, 0 FAIL** | Đầu vào, chữ ký/số dư, 8 mã luật, F1/F2, biên 60/61 giây, trần 100, pool và đối chiếu gom block với đào riêng. |
+| [`.report_review/extra_evidence.py`](.report_review/extra_evidence.py) | `aml_core_en.py` | **8 thao tác sửa dữ liệu bị phát hiện** | Giữ các giả định đối chiếu trong từng bước của kịch bản sửa dữ liệu; kèm block mẫu và SAR. |
+
+`test_aml.py` import `aml_core`, nên **17/17 không phải kết quả kiểm thử trực tiếp phiên bản tiếng Anh**. Ba phép thử giới hạn ở phần 14 được ghi riêng; chúng không làm thay đổi phạm vi bảo đảm của các ca PASS.
+
+Chạy tại thư mục gốc dự án:
+
+```powershell
+# Bộ kiểm thử độc lập cho phiên bản tiếng Việt
+python -X utf8 test_aml.py
+
+# Bộ kiểm chứng phiên bản tiếng Anh và phép đo PoW
+python -X utf8 .report_review/verify_report.py
+
+# Tạo block/SAR mẫu và kiểm tra các bước sửa dữ liệu
+python -X utf8 .report_review/extra_evidence.py
+```
+
+Hai tập lệnh trong `.report_review/` là bằng chứng bổ sung đi kèm báo cáo. Chúng cần được giữ cùng dự án để các lệnh và liên kết tương ứng hoạt động. Chạy lại sẽ ghi đè các tệp JSON kết quả của chúng.
+
+Kết quả chi tiết:
+
+- [`verification.json`](.report_review/verification.json): danh sách 26 ca, ba phép thử giới hạn, benchmark và SHA-256 của mô-đun được đối chiếu.
+- [`extra_evidence.json`](.report_review/extra_evidence.json): block khởi tạo, SAR và thông báo của 8 lần kiểm tra dữ liệu bị sửa.
+- [`GHI_CHU_CAI_THIEN_BAO_CAO.md`](GHI_CHU_CAI_THIEN_BAO_CAO.md): diễn giải kết quả và các điểm cần nắm khi bảo vệ.
+
+### 16.2. Hiểu đúng số liệu thực nghiệm
+
+Benchmark dùng số mẫu 30, 30, 30, 20, 10, 5 tương ứng độ khó 0–5; chỉ đo `_mine_and_append_block()` trên giao dịch tổng hợp. Không dùng chuỗi benchmark làm sổ cái nghiệp vụ. Thời gian đo không bao gồm sinh khóa, ký, xác minh chữ ký hoặc phân tích AML; không đại diện cho thông lượng toàn hệ thống.
+
+Khóa ngẫu nhiên, nội dung băm và tải máy khiến hash, nonce và thời gian thay đổi giữa các lần chạy. Số lần thử bằng `nonce + 1`; kỳ vọng lý thuyết là `16**difficulty`, còn trung bình mẫu có thể lệch đáng kể khi ít mẫu.
+
+Kích hoạt đủ 8 mã quy tắc chỉ cho thấy các điều kiện đó đã được chạy trên kịch bản tổng hợp, không phải độ bao phủ mã nguồn hoặc độ chính xác phát hiện rửa tiền. Để đánh giá chất lượng cảnh báo cần nhãn tham chiếu độc lập, tách dữ liệu hiệu chỉnh khỏi dữ liệu đánh giá và đo precision/recall cùng tỷ lệ báo động giả. Các chỉ số này chưa được đo trên dữ liệu thực trong đề tài.
+
+<a id="tai-lieu"></a>
+
+## 17. Báo cáo và tài liệu tham khảo
+
+### 17.1. Tài liệu trong dự án
+
+| Tài liệu | Nội dung |
+|---|---|
+| [Báo cáo hoàn chỉnh](baocao_hoan_chinh.docx) | Bản cập nhật mới nhất: cơ sở lý thuyết phát hiện bất thường, thiết kế, thực nghiệm, hạn chế, hướng phát triển và tài liệu tham khảo; có danh mục từ viết tắt, 3 hình/biểu đồ và 18 bảng. |
+| [Ghi chú cải thiện báo cáo](GHI_CHU_CAI_THIEN_BAO_CAO.md) | Giải thích các sửa đổi và giới hạn được kiểm chứng trong mã nguồn. |
+| [Giải thích code](GIAI_THICH_CODE.md) | Tài liệu đọc mã nguồn bổ sung. |
+| [Tài liệu kỹ thuật](TAI_LIEU_KY_THUAT.md) | Tài liệu kỹ thuật bổ sung; khi có khác biệt cần đối chiếu phiên bản mã nguồn đang dùng. |
+
+Các bản Word có tên `baocao_cai_thien`, `baocao_co_danh_muc` và `baocao_bo_sung_ly_thuyet` là các bước chỉnh sửa trước đó; dùng `baocao_hoan_chinh.docx` để đọc bản tổng hợp hiện tại.
+
+### 17.2. Nguồn tham khảo
+
+Các nguồn sau được dùng trong báo cáo; ngày đối chiếu 13/12/2026:
+
+1. Chandola, V., Banerjee, A. và Kumar, V. (2009). [Anomaly Detection: A Survey](https://arindam.cs.illinois.edu/papers/09/anomaly.pdf). *ACM Computing Surveys*, 41(3), bài 15. DOI: 10.1145/1541880.1541882. Cơ sở về các dạng bất thường và cách tiếp cận phát hiện.
+2. FATF. [Frequently Asked Questions](https://www.fatf-gafi.org/en/pages/frequently-asked-questions.html), mục “How is money laundered?”. Khung giải thích Placement, Layering và Integration.
+3. FATF (2020). [Virtual Assets Red Flag Indicators of Money Laundering and Terrorist Financing](https://www.fatf-gafi.org/en/publications/Methodsandtrends/Virtual-assets-red-flag-indicators.html). Tham khảo các nhóm dấu hiệu cảnh báo của tài sản ảo.
+4. FINTRAC. [Money laundering and terrorist financing indicators—Virtual currency transactions](https://fintrac-canafe.canada.ca/guidance-directives/transaction-operation/indicators-indicateurs/vc_mltf-eng). Dấu hiệu cần được xem xét cùng bối cảnh giao dịch.
+5. NIST (2015). [Secure Hash Standard (SHS), FIPS 180-4](https://csrc.nist.gov/pubs/fips/180-4/upd1/final). Cơ sở về thuật toán băm SHA-256.
+6. Pornin, T. (2013). [RFC 6979: Deterministic Usage of DSA and ECDSA](https://www.rfc-editor.org/rfc/rfc6979.html). Cơ sở về ký tất định; sinh khóa ban đầu vẫn cần nguồn ngẫu nhiên an toàn.
+7. The scikit-learn developers. [Metrics and scoring: quantifying the quality of predictions](https://scikit-learn.org/stable/modules/model_evaluation.html#precision-recall-f-measure-metrics). Giải thích precision, recall và các chỉ số đánh giá.
+8. The scikit-learn developers. [Novelty and Outlier Detection](https://scikit-learn.org/stable/modules/outlier_detection.html). Phân biệt phát hiện ngoại lệ và phát hiện tính mới.
+9. [Mã nguồn `aml_core_en.py`](aml_core_en.py). Tài liệu nội bộ làm căn cứ đối chiếu thuật toán và hành vi mô phỏng.
+
+FATF/FINTRAC là nguồn tham khảo **nhóm dấu hiệu**; ngưỡng 1000 coin, cửa sổ 60 giây, tỷ lệ 80%, trọng số và ngưỡng SAR 60 điểm do đề tài tự đặt. Các tài liệu scikit-learn phục vụ phần lý thuyết, không phải bằng chứng dự án đã triển khai học máy.
