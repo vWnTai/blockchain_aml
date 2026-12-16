@@ -74,6 +74,9 @@ def in_quy_tac():
     print("6. Tần suất cao (>= 5 lần gửi/60s): +20 điểm.")
     print("7. Chuyển tiếp nhanh (vừa nhận rồi chuyển >= 80%/60s): +35 điểm.")
     print("8. Vòng tròn (khép vòng giao dịch trong 60s): +35 điểm.")
+    print("Giai đoạn rửa tiền (FATF): Placement = QT3 (giá trị lớn), QT4 (chia nhỏ);")
+    print("  Layering = QT2,5,6,7,8 (lan truyền, phân tán, tần suất, chuyển tiếp nhanh, vòng tròn);")
+    print("  Integration khó phát hiện (ngoài phạm vi); QT1 (theo dõi) là định danh đối tượng.")
     print("Tổng tối đa 100. Từ 60: CAO (tự động lập báo cáo SAR); từ 30: TRUNG BÌNH; còn lại: THẤP.")
     print("Bảo mật Blockchain: Chữ ký số ECDSA (SECP256k1), Merkle Root (SHA-256) và Proof-of-Work.")
 
@@ -115,8 +118,8 @@ def in_giao_dich(he_thong, chi_canh_bao=False):
             continue
         print(f"#{block_idx:<4} #{tx['tx_id']:<4} {tx['time']:<6} {tx['from']:<13} {tx['to']:<13} "
               f"{tx['amount']:>9}  {danh_gia['diem']:>3} / {danh_gia['muc']}")
-        for ma, diem, mo_ta in danh_gia["ly_do"]:
-            print(f"   [{ma}, +{diem}] {mo_ta}")
+        for ma, diem, giai_doan, mo_ta in danh_gia["ly_do"]:
+            print(f"   [{ma}, +{diem}] ({giai_doan}) {mo_ta}")
         da_in = True
     if not da_in:
         print("Không có giao dịch phù hợp.")
@@ -131,7 +134,7 @@ def in_bao_cao_sar(he_thong):
         print(f"SAR#{sar['sar_id']} | Block #{sar['block_index']} | TX#{sar['tx_id']} ({sar['time']}s): "
               f"{sar['from']} -> {sar['to']} ({sar['amount']} coin) | Điểm {sar['diem']} ({sar['muc']}) | {sar['trang_thai']}")
         for muc in sar["ly_do"]:
-            print(f"   - [{muc['ma']}, +{muc['diem']}] {muc['mo_ta']}")
+            print(f"   - [{muc['ma']}, +{muc['diem']}] ({muc['giai_doan']}) {muc['mo_ta']}")
 
 
 def in_truy_vet(he_thong, vi_dau, vi_cuoi):
@@ -178,8 +181,8 @@ def chay_menu(he_thong):
                     block_cuoi = he_thong.chuoi[-1]
                     print(f"Đã đào Block #{block_cuoi['index']} (Nonce={block_cuoi['nonce']}, Hash={block_cuoi['hash'][:16]}...)")
                     print(f"Đánh giá AML: điểm {danh_gia['diem']}, mức {danh_gia['muc']}.")
-                    for ma, diem, mo_ta in danh_gia["ly_do"]:
-                        print(f"  [{ma}, +{diem}] {mo_ta}")
+                    for ma, diem, giai_doan, mo_ta in danh_gia["ly_do"]:
+                        print(f"  [{ma}, +{diem}] ({giai_doan}) {mo_ta}")
                 else:
                     print(f"Đã đưa TX#{tx['tx_id']} vào Mempool (hiện có {len(he_thong.mempool)} giao dịch chờ đào).")
             elif lua_chon == "3":

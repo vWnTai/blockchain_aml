@@ -5,3 +5,15 @@ venv/
 .env
 .env.*
 sar_report.json
+
+# Word temporary lock files
+~$*.docx
+
+# Local backups, caches, review notes and draft folders
+.backups/
+.benchmarks/
+.pytest_cache/
+.report_review/
+GHI_CHU_CAI_THIEN_BAO_CAO.md
+docs/
+final/

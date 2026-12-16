@@ -20,6 +20,8 @@ python aml_observatory.py           # menu tương tác, có dữ liệu mẫu
 python aml_observatory.py --demo     # in toàn bộ báo cáo mẫu rồi thoát
 python aml_observatory.py --trong    # khởi tạo rỗng (chỉ genesis block)
 python aml_core.py                   # chạy ví dụ nội bộ của lõi
+python -m pytest test_aml.py -v      # chạy bộ kiểm thử (17 test)
+python test_aml.py                   # chạy test không cần cài pytest
 ```
 
 `sys.stdout.reconfigure(encoding="utf-8")` được gọi để in Unicode (tiếng Việt) trên Windows console.
@@ -203,7 +205,7 @@ Trả `(so_buoc, vi_theo_doi_goc)`. `so_buoc = 1` → F1 (nhận trực tiếp),
 | `__init__(do_kho=3)` | Khởi tạo + tạo genesis. Chặn `bool` (vì `True==1`). | `do_kho` ngoài `0..5`. |
 | `tao_vi(ten, tu_dong_dao=True)` | Sinh cặp khóa ECDSA, phát tx `TAO_VI`. | Tên rỗng/>24 ký tự/không in được; ví đã tồn tại. |
 | `cap_coin(ten, gia_tri, tu_dong_dao=True)` | Faucet test, phát tx `CAP_COIN`. | Ví chưa tồn tại; số tiền sai. |
-| `chuyen_tien(vi_gui, vi_nhan, gia_tri, tu_dong_dao=True)` | Phát tx `CHUYEN_TIEN` có ký ECDSA. `thoi_gian += 10`. | Ví không tồn tại; cùng ví; ví đóng băng; không đủ số dư. |
+| `chuyen_tien(vi_gui, vi_nhan, gia_tri, tu_dong_dao=True)` | Phát tx `CHUYEN_TIEN` có ký ECDSA. `thoi_gian += 10`. | Ví không tồn tại; cùng ví; **ví gửi hoặc ví nhận đóng băng**; không đủ số dư. |
 | `dao_block()` | Đóng toàn bộ mempool thành 1 block. | Mempool rỗng. |
 | `tang_thoi_gian(so_giay)` | Cộng đồng hồ mô phỏng. | Không phải int >= 0. |
 | `doi_theo_doi(ten)` / `doi_dong_bang(ten)` | Bật/tắt theo dõi / đóng băng (toggle). | Ví không tồn tại. |
@@ -270,7 +272,16 @@ diem = min(100, sum(diem_từng_quy_tắc))
 muc  = "CAO" nếu diem>=60, "TRUNG BINH" nếu diem>=30, ngược lại "THAP"
 ```
 
-Kết quả: `{"diem": int, "muc": str, "ly_do": [(ma, diem, mo_ta), ...]}`.
+Kết quả: `{"diem": int, "muc": str, "ly_do": [(ma, diem, giai_doan, mo_ta), ...]}`.
+
+**Field `giai_doan`** (ánh xạ từ hằng số `GIAI_DOAN_RUA_TIEN`, `aml_core.py`) gắn mỗi quy tắc vào giai đoạn rửa tiền theo FATF:
+
+| Giai đoạn | Quy tắc | Ý nghĩa |
+|---|---|---|
+| **Placement** | `GIA_TRI_LON`, `CHIA_NHO` | Đưa tiền bẩn vào hệ thống (nạp lớn / chia nhỏ né ngưỡng khai báo). |
+| **Layering** | `LAN_TRUYEN_RUI_RO`, `PHAN_TAN`, `TAN_SUAT`, `CHUYEN_TIEP_NHANH`, `VONG_TRON` | Che giấu nguồn gốc qua nhiều lớp giao dịch. |
+| **Integration** | *(không có)* | Hợp thức hóa — khó phát hiện bằng dấu hiệu, nằm ngoài phạm vi mô phỏng. |
+| **Định danh đối tượng** | `VI_THEO_DOI` | Khớp danh sách theo dõi, không gắn vào một giai đoạn cụ thể. |
 
 > Ánh xạ sang cách đánh số hiển thị trong `in_quy_tac()` (`aml_observatory.py:67`): 1↔`VI_THEO_DOI`, 2↔`LAN_TRUYEN_RUI_RO`, 3↔`GIA_TRI_LON`, 4↔`CHIA_NHO`, 5↔`PHAN_TAN`, 6↔`TAN_SUAT`, 7↔`CHUYEN_TIEP_NHANH`, 8↔`VONG_TRON`. Comment trong `aml_core.py` dùng cách đánh số khác — bản chất 8 quy tắc là một.
 
@@ -288,7 +299,7 @@ Lập tự động trong `_ap_dung_tx` khi `diem >= 60` (`aml_core.py:209`). C�
   "time":       int,
   "from":       str, "to": str, "amount": str,
   "diem":       int, "muc": str,
-  "ly_do":      [ {"ma": str, "diem": int, "mo_ta": str}, ... ],
+  "ly_do":      [ {"ma": str, "diem": int, "giai_doan": str, "mo_ta": str}, ... ],
   "trang_thai": "CHO_XU_LY"
 }
 ```

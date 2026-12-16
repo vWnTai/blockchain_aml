@@ -14,9 +14,10 @@ Các thành phần chính:
 
 import hashlib
 import json
+from copy import copy, deepcopy
 from decimal import Decimal, InvalidOperation, getcontext
 
-from ecdsa import BadSignatureError, SECP256k1, SigningKey, VerifyingKey
+from ecdsa import BadSignatureError, MalformedPointError, SECP256k1, SigningKey, VerifyingKey
 
 
 # Dùng Decimal để tính số dư chính xác, tránh sai số của float.
@@ -31,6 +32,21 @@ DO_KHO_MAC_DINH = 3  # Hash block phải bắt đầu bằng "000"
 # Tham khảo nhóm dấu hiệu FATF / FINTRAC:
 # https://www.fatf-gafi.org/en/publications/methodsandtrends/documents/virtual-assets-red-flag-indicators.html
 # https://fintrac-canafe.canada.ca/guidance-directives/transaction-operation/indicators-indicateurs/vc_mltf-eng
+
+# Ánh xạ mỗi quy tắc AML vào giai đoạn rửa tiền kinh điển (theo FATF):
+# - Placement: đưa tiền bẩn vào hệ thống (nạp lớn, chia nhỏ để né ngưỡng khai báo).
+# - Layering: che giấu nguồn gốc qua nhiều lớp giao dịch (phân tán, vòng tròn, chuyển tiếp...).
+# - Integration: hợp thức hóa tiền - khó phát hiện bằng dấu hiệu, nằm ngoài phạm vi mô phỏng này.
+GIAI_DOAN_RUA_TIEN = {
+    "VI_THEO_DOI": "Định danh đối tượng",
+    "LAN_TRUYEN_RUI_RO": "Layering",
+    "GIA_TRI_LON": "Placement",
+    "CHIA_NHO": "Placement",
+    "PHAN_TAN": "Layering",
+    "TAN_SUAT": "Layering",
+    "CHUYEN_TIEP_NHANH": "Layering",
+    "VONG_TRON": "Layering",
+}
 
 
 def sha256_hex(du_lieu_bytes):
@@ -218,22 +234,86 @@ class AMLCore:
                     "diem": danh_gia["diem"],
                     "muc": danh_gia["muc"],
                     "ly_do": [
-                        {"ma": ma, "diem": d, "mo_ta": mt}
-                        for ma, d, mt in danh_gia["ly_do"]
+                        {"ma": ma, "diem": d, "giai_doan": gd, "mo_ta": mt}
+                        for ma, d, gd, mt in danh_gia["ly_do"]
                     ],
                     "trang_thai": "CHO_XU_LY",
                 })
 
+    def _kiem_tra_giao_dich_cho(self, cac_tx):
+        """Kiểm tra cả batch theo thứ tự, kể cả ví/số dư tạo trong cùng block."""
+        so_du = dict(self.so_du)
+        khoa_cong_khai = dict(self.khoa_cong_khai)
+        tx_id_cuoi = self.chuoi[-1]["transactions"][-1]["tx_id"]
+        thoi_gian_cuoi = self.chuoi[-1]["time"]
+        try:
+            for tx in cac_tx:
+                tx_id, thoi_gian = tx["tx_id"], tx["time"]
+                if (isinstance(tx_id, bool) or not isinstance(tx_id, int)
+                        or not tx_id_cuoi < tx_id <= self._tx_counter):
+                    raise ValueError("Mã giao dịch trong mempool không hợp lệ.")
+                if (isinstance(thoi_gian, bool) or not isinstance(thoi_gian, int)
+                        or not thoi_gian_cuoi <= thoi_gian <= self.thoi_gian):
+                    raise ValueError("Thời gian giao dịch trong mempool không hợp lệ.")
+                tx_id_cuoi, thoi_gian_cuoi = tx_id, thoi_gian
+                loai = tx["loai"]
+                if loai == "TAO_VI":
+                    ten = tx["vi"]
+                    if (not isinstance(ten, str) or not ten or ten != ten.strip()
+                            or len(ten) > 24 or not ten.isprintable() or ten in so_du):
+                        raise ValueError("Tên ví trong mempool không hợp lệ hoặc đã tồn tại.")
+                    VerifyingKey.from_string(bytes.fromhex(tx["public_key"]), curve=SECP256k1)
+                    so_du[ten] = Decimal("0.00")
+                    khoa_cong_khai[ten] = tx["public_key"]
+                elif loai in ("CAP_COIN", "CHUYEN_TIEN"):
+                    if not isinstance(tx["amount"], str):
+                        raise ValueError("Số tiền trong giao dịch phải được lưu dưới dạng chuỗi.")
+                    so_tien = doc_so_tien(tx["amount"])
+                    vi_nhan = tx["to"]
+                    if vi_nhan not in so_du:
+                        raise ValueError(f"Ví '{vi_nhan}' chưa tồn tại.")
+                    if loai == "CHUYEN_TIEN":
+                        vi_gui = tx["from"]
+                        if vi_gui not in so_du or vi_gui == vi_nhan:
+                            raise ValueError("Ví gửi hoặc ví nhận không hợp lệ.")
+                        if vi_gui in self.vi_dong_bang or vi_nhan in self.vi_dong_bang:
+                            raise ValueError("Giao dịch chờ có ví đang bị đóng băng.")
+                        if not xac_minh_chu_ky(khoa_cong_khai.get(vi_gui), tx):
+                            raise ValueError(f"Chữ ký số ECDSA không hợp lệ ở TX#{tx_id}.")
+                        if so_du[vi_gui] < so_tien:
+                            raise ValueError("Ví gửi không đủ số dư khi xác nhận block.")
+                        so_du[vi_gui] -= so_tien
+                    so_du[vi_nhan] += so_tien
+                else:
+                    raise ValueError("Loại giao dịch trong mempool không hợp lệ.")
+                # Từ chối dữ liệu không thể chuẩn hóa trước khi bắt đầu đào.
+                chuan_hoa_json(tx)
+        except (KeyError, TypeError, InvalidOperation, MalformedPointError) as loi:
+            raise ValueError("Cấu trúc hoặc dữ liệu giao dịch chờ không hợp lệ.") from loi
+
     def dao_block(self):
-        """Đào toàn bộ giao dịch đang nằm trong mempool thành 1 block mới."""
+        """Kiểm tra và xử lý trên bản tạm; chỉ commit khi toàn bộ block thành công."""
         if not self.mempool:
             raise ValueError("Mempool đang trống, không có giao dịch để đào.")
-        cac_tx = list(self.mempool)
-        self.mempool.clear()
-        block = self._dao_va_them_block(cac_tx)
+        cac_tx = deepcopy(self.mempool)
+        ban_tam = copy(self)
+        ban_tam.chuoi = list(self.chuoi)
+        ban_tam.so_du = dict(self.so_du)
+        ban_tam.khoa_cong_khai = dict(self.khoa_cong_khai)
+        ban_tam.bao_cao_sar = deepcopy(self.bao_cao_sar)
+        ban_tam.vi_theo_doi = set(self.vi_theo_doi)
+        ban_tam.vi_dong_bang = set(self.vi_dong_bang)
+        ban_tam.mempool = []
+        ban_tam._kiem_tra_giao_dich_cho(cac_tx)
+        block = ban_tam._dao_va_them_block(cac_tx)
         for tx in cac_tx:
-            self._ap_dung_tx(tx, block["index"])
-        return block
+            ban_tam._ap_dung_tx(tx, block["index"])
+        ket_qua = deepcopy(block)
+        # Không thay đổi trạng thái thật hoặc xóa pool trên bất kỳ nhánh lỗi nào ở trên.
+        self.chuoi, self.so_du, self.khoa_cong_khai, self.bao_cao_sar, self.mempool = (
+            ban_tam.chuoi, ban_tam.so_du, ban_tam.khoa_cong_khai, ban_tam.bao_cao_sar, []
+        )
+        return ket_qua
 
     def tao_vi(self, ten, tu_dong_dao=True):
         ten = ten.strip()
@@ -254,7 +334,7 @@ class AMLCore:
         self.mempool.append(tx)
         if tu_dong_dao:
             self.dao_block()
-        return tx
+        return deepcopy(tx)
 
     def kiem_tra_ten_vi(self, ten, gom_mempool=False):
         tap_vi = self._trang_thai_du_kien() if gom_mempool else self.so_du
@@ -275,7 +355,7 @@ class AMLCore:
         self.mempool.append(tx)
         if tu_dong_dao:
             self.dao_block()
-        return tx
+        return deepcopy(tx)
 
     def chuyen_tien(self, vi_gui, vi_nhan, gia_tri, tu_dong_dao=True):
         so_du_tam = self._trang_thai_du_kien()
@@ -287,6 +367,8 @@ class AMLCore:
             raise ValueError("Hãy chọn hai ví khác nhau.")
         if vi_gui in self.vi_dong_bang:
             raise ValueError(f"Ví '{vi_gui}' đang bị tạm đóng băng để xác minh AML.")
+        if vi_nhan in self.vi_dong_bang:
+            raise ValueError(f"Ví '{vi_nhan}' đang bị đóng băng, không thể nhận tiền để xác minh AML.")
         so_tien = doc_so_tien(gia_tri)
         if so_du_tam[vi_gui] < so_tien:
             raise ValueError("Ví gửi không đủ số dư.")
@@ -304,7 +386,7 @@ class AMLCore:
         self.mempool.append(tx)
         if tu_dong_dao:
             self.dao_block()
-        return tx
+        return deepcopy(tx)
 
     def tang_thoi_gian(self, so_giay):
         if isinstance(so_giay, bool) or not isinstance(so_giay, int) or so_giay < 0:
@@ -331,11 +413,11 @@ class AMLCore:
         for block in self.chuoi:
             for tx in block["transactions"]:
                 if tx["loai"] == "CHUYEN_TIEN":
-                    ket_qua.append((block["index"], tx))
+                    ket_qua.append((block["index"], deepcopy(tx)))
         if gom_mempool:
             for tx in self.mempool:
                 if tx["loai"] == "CHUYEN_TIEN":
-                    ket_qua.append((None, tx))
+                    ket_qua.append((None, deepcopy(tx)))
         return ket_qua
 
     def phan_tich(self, tx):
@@ -400,6 +482,8 @@ class AMLCore:
 
         diem = min(100, sum(muc[1] for muc in ly_do))
         muc = "CAO" if diem >= 60 else "TRUNG BINH" if diem >= 30 else "THAP"
+        # Gắn giai đoạn rửa tiền vào từng quy tắc: (ma, diem, giai_doan, mo_ta).
+        ly_do = [(ma, d, GIAI_DOAN_RUA_TIEN.get(ma, "Khác"), mt) for ma, d, mt in ly_do]
         return {"diem": diem, "muc": muc, "ly_do": ly_do}
 
     def gia_mao_giao_dich(self, tx_id, so_tien_moi):
@@ -510,8 +594,8 @@ if __name__ == "__main__":
         ket_qua = he_thong.phan_tich(tx)
         print(f"TX#{tx['tx_id']} {vi_gui} -> {vi_nhan}: {so_coin} coin | Sig={tx['signature'][:16]}...")
         print(f"  Điểm: {ket_qua['diem']}/100 | Mức: {ket_qua['muc']}")
-        for ma, diem, ly_do in ket_qua["ly_do"]:
-            print(f"  [{ma}, +{diem}] {ly_do}")
+        for ma, diem, giai_doan, mo_ta in ket_qua["ly_do"]:
+            print(f"  [{ma}, +{diem}] ({giai_doan}) {mo_ta}")
 
     print("\nSố dư cuối cùng:", he_thong.so_du)
     print("Số báo cáo SAR tự động:", len(he_thong.bao_cao_sar))
