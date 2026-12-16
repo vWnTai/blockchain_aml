@@ -1,46 +1,31 @@
 # Hệ thống Mô phỏng Blockchain tích hợp Phát hiện Giao dịch Bất thường (AML)
 
-Đồ án môn học chuyên ngành Công nghệ Thông tin (Khoa CNTT, Trường Đại học Thủy Lợi), xây dựng hệ thống mô phỏng sổ cái Blockchain tích hợp bộ quy tắc phòng chống rửa tiền (Anti-Money Laundering, viết tắt AML), truy vết dòng tiền theo thứ tự thời gian và tự động lập báo cáo giao dịch đáng ngờ (SAR).
+Đồ án môn học chuyên ngành Công nghệ Thông tin (Khoa CNTT, Trường Đại học Thủy Lợi), xây dựng hệ thống mô phỏng lõi Blockchain bằng Python tích hợp bộ 8 quy tắc phòng chống rửa tiền (Anti-Money Laundering, viết tắt AML), truy vết dòng tiền theo thứ tự thời gian và tự động lập báo cáo giao dịch đáng ngờ (SAR).
 
-Nhằm thể hiện cả góc nhìn thiết kế tầng lõi chuỗi khối lẫn góc nhìn triển khai logic nghiệp vụ trên hợp đồng thông minh, nhóm triển khai song song hai phiên bản dùng chung một bộ 8 quy tắc AML và cùng quy ước định danh tiếng Việt:
+Toàn bộ mã nguồn sử dụng định danh tiếng Việt thống nhất giữa phần lõi (`aml_core.py`), giao diện dòng lệnh (`aml_observatory.py`), bộ kiểm thử (`test_aml.py`) và báo cáo đồ án (`baocao_hoan_chinh.docx`).
 
-- **Phiên bản Python (`aml_core.py`, `aml_observatory.py`)**: tự xây dựng đầy đủ tầng mật mã và sổ cái (chữ ký số ECDSA `SECP256k1` tất định theo RFC 6979, cây Merkle SHA-256, mempool, Proof-of-Work, đào block nguyên tử trên bản tạm, kiểm tra toàn vẹn toàn bộ chuỗi) kết hợp giao diện dòng lệnh và xuất báo cáo SAR ra tệp JSON.
-- **Phiên bản Solidity (`AMLCore.sol`)**: hiện thực hóa cùng bộ 8 quy tắc AML, khóa cứng kết quả đánh giá lịch sử (`phanTich`), đồng bộ lan truyền rủi ro F1/F2 theo từng lô tối đa 100 giao dịch (`capNhatLanTruyen`), đóng băng ví hai chiều, phân quyền `onlyOwner`, truy vết `timDuongDi` và kiểm tra chuỗi băm `kiemTraChuoi` trên môi trường EVM (chạy và minh họa trực tiếp trên **Remix IDE**).
-
-> **Lưu ý về phạm vi mô phỏng:** Các ngưỡng trong bộ quy tắc (1.000 coin, cửa sổ 60 giây, tỷ lệ 80%, trọng số điểm và mức 60 điểm sinh SAR) là tham số mô phỏng do nhóm thiết lập cho mục đích học tập và kiểm chứng thuật toán, không phải ngưỡng pháp lý hay xác suất rửa tiền thực tế.
+> **Lưu ý về phạm vi mô phỏng:** Các ngưỡng trong bộ quy tắc (1.000 coin, cửa sổ 60 giây, tỷ lệ 80%, trọng số từng quy tắc và ngưỡng 60 điểm lập SAR) là tham số mô phỏng do nhóm thiết lập cho mục đích học tập và kiểm chứng thuật toán, không phải ngưỡng pháp lý hay xác suất rửa tiền thực tế.
 
 ---
 
 ## 1. Kiến trúc tổng quan
 
+Hệ thống tách biệt rõ tầng nghiệp vụ lõi và tầng giao diện dòng lệnh:
+
+- **[`aml_core.py`](aml_core.py)**: lớp `AMLCore` quản lý toàn bộ vòng đời ví, khóa mật mã, mempool, đào block, kiểm tra toàn vẹn chuỗi, phân tích 8 quy tắc AML, đóng băng ví hai chiều và xuất báo cáo SAR ra tệp JSON. Tệp này không gọi `input()` nên có thể import độc lập vào giao diện hoặc bộ kiểm thử.
+- **[`aml_observatory.py`](aml_observatory.py)**: dựng sẵn 7 kịch bản dữ liệu mẫu, cung cấp menu tương tác (mục `0 - 9`) và chế độ chạy tự động `--demo` để quan sát sổ cái, cảnh báo AML, SAR, truy vết dòng tiền và thử nghiệm giả mạo dữ liệu.
+
 ```mermaid
 flowchart LR
-    subgraph PY["Nhánh Python (Lõi Blockchain + CLI)"]
-        CLI["aml_observatory.py<br/>Menu CLI & 7 kịch bản mẫu"]
-        PYCORE["aml_core.py<br/>ECDSA · Merkle · Mempool · PoW<br/>8 quy tắc AML · SAR JSON"]
-        CLI --> PYCORE
-    end
-
-    subgraph SOL["Nhánh Solidity (Smart Contract trên EVM / Remix IDE)"]
-        REMIX["Remix IDE (Remix VM)<br/>Tài khoản & Giao dịch EVM"]
-        SOLCORE["AMLCore.sol (^0.8.20)<br/>Hash-chain · onlyOwner · 8 quy tắc AML<br/>Đánh giá lịch sử bất biến · Đồng bộ F1/F2"]
-        REMIX --> SOLCORE
-    end
-
-    PYCORE -. "Cùng bộ 8 quy tắc & thang điểm AML" .- SOLCORE
+    U["Người dùng"] --> CLI["aml_observatory.py<br/>Menu CLI & 7 kịch bản mẫu"]
+    CLI --> CORE["aml_core.py (Lớp AMLCore)<br/>Ví · Mempool · Số dư dự kiến"]
+    CORE --> BC["Tầng Blockchain<br/>SHA-256 · Merkle Tree · ECDSA · PoW"]
+    CORE --> AML["Bộ phân tích AML<br/>8 quy tắc · Truy vết thời gian"]
+    AML --> SAR["Báo cáo SAR<br/>Lưu cấu trúc & xuất JSON"]
+    BC --> VERIFY["kiem_tra_chuoi()<br/>Kiểm tra 5 lớp & phát lại số dư"]
+    SAR --> CLI
+    VERIFY --> CLI
 ```
-
-### Đối chiếu nhanh giữa hai phiên bản
-
-| Khía cạnh | Phiên bản Python (`aml_core.py`) | Phiên bản Solidity (`AMLCore.sol`) |
-|---|---|---|
-| Mục tiêu chính | Tự cài đặt đầy đủ cấu trúc Blockchain từ tầng mật mã đến ứng dụng AML | Triển khai logic AML on-chain, kế thừa tầng mật mã và đồng thuận của EVM |
-| Chữ ký số, Mempool, Đồng thuận | Tự cài đặt ECDSA (`SECP256k1`), Merkle Tree, Mempool, Proof-of-Work | Kế thừa từ giao thức Ethereum / EVM (`msg.sender` xác thực người gọi) |
-| Kiểm soát số học tiền tệ | `Decimal` (độ chính xác 40 chữ số, đơn vị `0.01`) | Số nguyên cố định `uint256` (`DECIMALS = 2`, tức `1.00 coin = 100`) |
-| Toàn vẹn dữ liệu | Kiểm tra `prev_hash`, Merkle Root, PoW, chữ ký ECDSA và phát lại số dư | Chuỗi băm `keccak256` (`prevHash`, `txHash`) và kiểm tra bằng `kiemTraChuoi()` |
-| Phân quyền quản trị | Không phân quyền người gọi (mô phỏng cục bộ trong một tiến trình) | Phân quyền `onlyOwner` cho `capCoin`, `doiTheoDoi`, `doiDongBang`, `tangThoiGian` |
-| Thay đổi danh sách theo dõi | `phan_tich(tx)` đọc trực tiếp `vi_theo_doi` hiện tại | Lưu cố định đánh giá cũ theo `phienTheoDoi`; đồng bộ F1/F2 theo lô tối đa 100 giao dịch |
-| Giao diện chạy thử | Terminal (`aml_observatory.py`) và kiểm thử Python | **Remix IDE web** hoặc EVM cục bộ (`web3.py` + `py-evm`) |
 
 ---
 
@@ -48,52 +33,59 @@ flowchart LR
 
 ```text
 blockchain_aml/
-├── aml_core.py                 # Lõi Blockchain + Engine 8 quy tắc AML (Python)
-├── aml_observatory.py          # Giao diện CLI tương tác và 7 kịch bản demo mẫu
-├── AMLCore.sol                 # Hợp đồng thông minh AML viết bằng Solidity (^0.8.20)
-├── test_aml.py                 # Bộ kiểm thử đơn vị (17 ca kiểm thử cho aml_core.py)
-├── test_solidity_aml.py        # Bộ kiểm thử hồi quy EVM cục bộ cho AMLCore.sol
-├── README.md                   # Tổng quan dự án và hướng dẫn chạy
-├── SOLIDITY_GUIDE.md           # Hướng dẫn biên dịch, đồng bộ F1/F2 và lưu ý gas trên Remix
-├── KICH_BAN_DEMO_SOLIDITY.md   # Kịch bản thuyết trình demo đủ 8 luật trên Remix IDE
-├── GIAI_THICH_CODE.md          # Tài liệu giải thích chi tiết từng phần mã nguồn Python
-├── TAI_LIEU_KY_THUAT.md        # Tài liệu mô tả cấu trúc dữ liệu và đặc tả kỹ thuật Python
-└── baocao_hoan_chinh.docx      # Báo cáo hoàn chỉnh của đồ án (kèm Phụ lục A mã nguồn Solidity)
+├── aml_core.py              # Lõi Blockchain + Engine 8 quy tắc AML (Python)
+├── aml_observatory.py       # Giao diện CLI tương tác và 7 kịch bản demo mẫu
+├── test_aml.py              # Bộ kiểm thử đơn vị tự động (17 ca kiểm thử)
+├── README.md                # Tổng quan dự án và hướng dẫn cài đặt, chạy thử
+├── GIAI_THICH_CODE.md       # Giải thích chi tiết từng phần mã nguồn Python
+├── TAI_LIEU_KY_THUAT.md     # Đặc tả cấu trúc dữ liệu và thuật toán lõi
+└── baocao_hoan_chinh.docx   # Báo cáo hoàn chỉnh của đồ án
 ```
 
 ---
 
-## 3. Bộ 8 quy tắc phát hiện giao dịch bất thường (AML)
+## 3. Các cơ chế cốt lõi trong `aml_core.py`
 
-Cả `aml_core.py` và `AMLCore.sol` sử dụng chung 8 mã quy tắc, cửa sổ trượt thời gian **60 giây** (tính cả hai đầu mút `0 <= t_hien_tai - t_truoc <= 60`), trần điểm tối đa **100** và đồng hồ logic tăng **+10 giây** sau mỗi giao dịch chuyển tiền hợp lệ.
+### 3.1. Tầng mật mã và sổ cái Blockchain
+
+- **Hàm băm và chuẩn hóa dữ liệu:** sử dụng `SHA-256` trên chuỗi JSON chuẩn hóa (`sort_keys=True`, `separators=(",", ":")`, mã hóa UTF-8) để kết quả băm và ký luôn tất định.
+- **Chữ ký số ECDSA (`SECP256k1`):** mỗi ví sinh cặp khóa riêng/công khai; giao dịch `CHUYEN_TIEN` được ký bằng phương thức ký tất định theo chuẩn **RFC 6979** (`sign_deterministic`) nhằm tránh rủi ro lộ khóa từ nguồn số ngẫu nhiên yếu.
+- **Cây Merkle (Merkle Tree):** gom toàn bộ giao dịch trong block thành một giá trị `merkle_root` 64 ký tự hex. Thay đổi bất kỳ trường nào trong giao dịch sẽ làm sai lệch `merkle_root`.
+- **Mempool và đào block nguyên tử (`dao_block`):** `chuyen_tien()` kiểm tra trên số dư dự kiến (`_trang_thai_du_kien`) để ngăn chi tiêu hai lần trong mempool. Khi đào, `dao_block()` xác thực toàn bộ lô giao dịch chờ bằng `_kiem_tra_giao_dich_cho()` (kể cả trạng thái đóng băng và chữ ký), thực hiện đào PoW và áp dụng trên bản tạm (`ban_tam`), chỉ ghi nhận vào chuỗi chính khi cả block hợp lệ.
+- **Số học tiền tệ chính xác:** dùng `Decimal` với độ chính xác 40 chữ số (`DON_VI = 0.01`, trần `1.000` tỷ coin/giao dịch) để tránh sai số dấu phẩy động của `float`.
+- **Kiểm tra toàn vẹn 5 lớp (`kiem_tra_chuoi`):** kiểm tra tuần tự liên kết `prev_hash`, `merkle_root`, điều kiện PoW (mặc định tiền tố `"000"`), chữ ký ECDSA từng giao dịch chuyển tiền và phát lại toàn bộ lịch sử để đối chiếu bảng `so_du`.
+
+### 3.2. Bộ 8 quy tắc phát hiện giao dịch bất thường (AML)
+
+Mỗi giao dịch chuyển tiền hợp lệ tăng đồng hồ logic thêm **+10 giây** (hỗ trợ `tang_thoi_gian(so_giay)` để tách kịch bản kiểm thử). Khi chấm điểm, `phan_tich(tx)` chỉ truy xuất lịch sử giao dịch đã xác nhận có `tx_id < tx["tx_id"]` nhằm tránh rò rỉ dữ liệu tương lai, áp dụng cửa sổ trượt **60 giây** (tính cả hai đầu mút `0 <= t_hien_tai - t_truoc <= 60`) và chặn trần điểm tối đa là **100**.
 
 | STT | Mã quy tắc | Giai đoạn (khung FATF) | Điều kiện kích hoạt | Điểm |
 |---:|---|---|---|---:|
-| 1 | `VI_THEO_DOI` | Định danh đối tượng | Ví gửi hoặc ví nhận nằm trong danh sách theo dõi hiện tại | +60 |
-| 2 | `LAN_TRUYEN_RUI_RO` | Layering | Không thuộc `VI_THEO_DOI`; ví gửi nhận dòng tiền lịch sử từ ví theo dõi sau 1 bước (F1) hoặc 2 bước (F2) | F1: +40<br/>F2: +20 |
-| 3 | `GIA_TRI_LON` | Placement | Số tiền giao dịch hiện tại `>= 1000.00` coin | +30 |
-| 4 | `CHIA_NHO` | Placement | Giao dịch hiện tại `< 1000.00` coin; trong 60 giây có ít nhất 3 lệnh gửi `< 1000.00` từ cùng ví với tổng `>= 1000.00` | +35 |
-| 5 | `PHAN_TAN` | Layering | Trong 60 giây, cùng một ví gửi tiền đến ít nhất 3 ví nhận phân biệt | +20 |
-| 6 | `TAN_SUAT` | Layering | Trong 60 giây, cùng một ví thực hiện từ 5 lệnh gửi trở lên | +20 |
+| 1 | `VI_THEO_DOI` | Định danh đối tượng | Ví gửi hoặc ví nhận thuộc `vi_theo_doi` | +60 |
+| 2 | `LAN_TRUYEN_RUI_RO` | Layering | Không thuộc `VI_THEO_DOI`; ví gửi có đường tiền lịch sử từ ví theo dõi dài 1 bước (F1) hoặc 2 bước (F2) | F1: +40<br/>F2: +20 |
+| 3 | `GIA_TRI_LON` | Placement | Khoản chuyển hiện tại `>= 1000.00` coin | +30 |
+| 4 | `CHIA_NHO` | Placement | Khoản hiện tại `< 1000.00` coin; trong 60 giây có ít nhất 3 khoản gửi `< 1000.00` từ cùng ví với tổng `>= 1000.00` | +35 |
+| 5 | `PHAN_TAN` | Layering | Trong 60 giây, cùng ví gửi tiền đến ít nhất 3 ví nhận phân biệt | +20 |
+| 6 | `TAN_SUAT` | Layering | Trong 60 giây, cùng ví thực hiện từ 5 lệnh gửi trở lên | +20 |
 | 7 | `CHUYEN_TIEP_NHANH` | Layering | Trong 60 giây có nhận tiền vào (`tong_nhan > 0`) và số tiền gửi đi đạt tối thiểu 80% lượng vừa nhận | +35 |
 | 8 | `VONG_TRON` | Layering | Tồn tại đường chuyển tiền theo chiều thời gian tăng từ ví nhận quay về ví gửi trong cửa sổ 60 giây | +35 |
 
 **Phân mức rủi ro và cơ chế xử lý:**
 - `0 - 29` điểm: **THAP** (bình thường).
 - `30 - 59` điểm: **TRUNG BINH** (cảnh báo theo dõi).
-- `60 - 100` điểm: **CAO** (tự động lập báo cáo **SAR** khi giao dịch được ghi nhận).
-- Điểm rủi ro cao không tự động hủy giao dịch hay khóa ví. Việc chặn giao dịch được tách riêng qua chức năng **đóng băng hai chiều** (`doi_dong_bang` / `doiDongBang`), chặn cả chiều gửi lẫn chiều nhận.
+- `60 - 100` điểm: **CAO** (tự động lập bản ghi **SAR** trong `bao_cao_sar`, hỗ trợ xuất ra tệp JSON qua `xuat_bao_cao_sar()`).
+- Điểm cao không tự động hủy giao dịch hay khóa ví. Việc phong tỏa được tách riêng qua thao tác **đóng băng hai chiều** (`doi_dong_bang`), chặn cả chiều gửi lẫn chiều nhận ở thời điểm tạo lệnh và kiểm tra lại khi đào block.
 
 ---
 
-## 4. Hướng dẫn chạy phiên bản Python
+## 4. Hướng dẫn cài đặt và chạy chương trình
 
 ### 4.1. Yêu cầu môi trường
 
 - Python 3.10 trở lên (đã kiểm chứng trên Python 3.11.9).
-- Thư viện ngoài duy nhất: `ecdsa` (`pip install ecdsa`). Các thư viện khác (`hashlib`, `json`, `decimal`, `argparse`, `copy`) thuộc thư viện chuẩn của Python.
+- Thư viện ngoài duy nhất: `ecdsa` (`pip install ecdsa`). Các mô-đun còn lại (`hashlib`, `json`, `decimal`, `argparse`, `copy`, `sys`) nằm sẵn trong thư viện chuẩn Python.
 
-### 4.2. Cài đặt và chạy lệnh
+### 4.2. Cài đặt nhanh (Windows PowerShell)
 
 ```powershell
 git clone https://github.com/vWnTai/blockchain_aml.git
@@ -102,84 +94,48 @@ python -m venv .venv
 .\.venv\Scripts\python.exe -m pip install ecdsa
 ```
 
-Các chế độ chạy chính:
+### 4.3. Các chế độ chạy chính
 
-| Lệnh | Mục đích |
+| Lệnh | Hành vi |
 |---|---|
-| `python aml_observatory.py` | Khởi tạo 7 kịch bản dữ liệu mẫu, in tổng quan và mở menu tương tác (mục `0 - 9`). |
-| `python aml_observatory.py --demo` | Chạy toàn bộ kịch bản mẫu, in sổ cái, cảnh báo AML, SAR, truy vết, kiểm tra chuỗi rồi thoát. |
+| `python aml_observatory.py` | Khởi tạo 7 kịch bản dữ liệu mẫu, in tổng quan và mở menu tương tác (`0 - 9`). |
+| `python aml_observatory.py --demo` | Chạy đủ 7 kịch bản mẫu, in sổ cái, số dư, cảnh báo AML, SAR, truy vết và kiểm tra chuỗi rồi kết thúc. |
 | `python aml_observatory.py --trong` | Khởi tạo hệ thống trống (chỉ có Genesis block) để tự thao tác từ đầu. |
-| `python aml_core.py` | Chạy kịch bản minh họa nhanh Alice -> Bob -> Carol -> Alice ngay trong tệp lõi. |
-| `python test_aml.py` | Chạy 17 bài kiểm thử đơn vị độc lập cho `aml_core.py` (không bắt buộc cài `pytest`). |
+| `python aml_core.py` | Chạy ví dụ minh họa nhanh `Alice -> Bob -> Carol -> Alice` ngay trong tệp lõi. |
+| `python test_aml.py` | Chạy 17 bài kiểm thử đơn vị cho `aml_core.py` (không bắt buộc cài `pytest`). |
+
+Khi chạy `python aml_observatory.py --demo`, các chỉ số ổn định thu được:
+
+```text
+Thời gian mô phỏng: 1950s
+Ví: 17 | Block: 12 | Giao dịch chuyển tiền: 15 | Báo cáo SAR: 3
+Cảnh báo từ 30 điểm: 9 | Rủi ro cao: 3
+Tổng coin đang lưu: 18100.00
+Kiểm tra blockchain: HỢP LỆ - PoW, liên kết hash, Merkle Root, chữ ký ECDSA và số dư đều hợp lệ.
+```
 
 ---
 
-## 5. Hướng dẫn chạy phiên bản Solidity trên Remix IDE
+## 5. Kết quả kiểm chứng
 
-Phiên bản `AMLCore.sol` được thiết kế để biên dịch và minh họa trực tiếp trên trình duyệt tại [Remix IDE](https://remix.ethereum.org/) mà không cần cài đặt node cục bộ.
-
-### 5.1. Các bước biên dịch và triển khai
-
-1. Mở [Remix IDE](https://remix.ethereum.org/), tạo tệp `AMLCore.sol` và dán toàn bộ nội dung tệp [AMLCore.sol](AMLCore.sol).
-2. Vào thẻ **Solidity Compiler**:
-   - Chọn trình biên dịch trong khoảng `0.8.20` đến `0.8.28` (nhóm kiểm chứng trên `0.8.28`).
-   - Mở mục **Advanced Configurations**, **bắt buộc tích chọn `Enable optimization`** và giữ `Runs = 200` (khi tắt optimizer, runtime bytecode lên tới 24.457 byte, sát trần EIP-170 là 24.576 byte; bật optimizer giảm còn 14.809 byte, đạt 60,3% giới hạn).
-   - Chọn **EVM Version** là `shanghai` (hoặc `cancun`), sau đó bấm **Compile AMLCore.sol**.
-3. Chuyển sang thẻ **Deploy & Run Transactions**:
-   - Tại **Environment**, chọn **Remix VM (Shanghai)**.
-   - Giữ **Account** đầu tiên làm quản trị viên (`owner`) và để ô **Value = 0 Wei**.
-   - Bấm **Deploy**.
-
-### 5.2. Quy ước thao tác quan trọng trên Remix
-
-- **Đơn vị tiền tệ:** `1.00 coin = 100` đơn vị (`DECIMALS = 2`). Ví dụ muốn chuyển `100.00` coin cần nhập `10000`; muốn chuyển `1000.00` coin cần nhập `100000`.
-- **Chuyển đổi tài khoản gọi hàm:** `chuyenTien(denVi, soTien)` lấy người gửi từ `msg.sender`. Khi muốn Bob chuyển tiền cho Carol, cần đổi ô **Account** sang địa chỉ của Bob trước khi bấm gọi hàm.
-- **Đồng bộ sau khi đổi watchlist:** mỗi lần `owner` gọi `doiTheoDoi(vi)`, hợp đồng tăng `phienTheoDoi` và yêu cầu phát lại lịch sử theo lô tối đa 100 giao dịch bằng `capNhatLanTruyen(100)` cho đến khi `daDongBoLanTruyen == soLuongGiaoDich`. Khi chưa đồng bộ xong, `chuyenTien` sẽ từ chối với thông báo `Can capNhatLanTruyen.`.
-- **Đánh giá lịch sử bất biến:** kết quả `phanTich(txId)` được lưu cố định tại thời điểm giao dịch hoàn tất; việc bật/tắt watchlist về sau không làm thay đổi điểm hay SAR của giao dịch cũ.
-
-Xem hướng dẫn chi tiết từng bước và kịch bản thuyết trình đầy đủ tại:
-- [SOLIDITY_GUIDE.md](SOLIDITY_GUIDE.md): giải thích cơ chế đồng bộ F1/F2, lưu đánh giá lịch sử và chi phí gas.
-- [KICH_BAN_DEMO_SOLIDITY.md](KICH_BAN_DEMO_SOLIDITY.md): kịch bản thực hành liên tục đủ 8 luật AML trên cùng một hợp đồng đã deploy.
+- **Bộ kiểm thử đơn vị ([`test_aml.py`](test_aml.py)):** **17/17 PASS** (khởi tạo Genesis, tạo ví và chống trùng tên, cấp coin, chuyển tiền và chữ ký ECDSA, chống chi tiêu hai lần trong mempool, đóng băng hai chiều, phát hiện giả mạo giao dịch, kiểm tra các luật AML và trường `giai_doan`).
+- **Bộ kiểm chứng mở rộng trực tiếp trên `aml_core.py` (trong báo cáo):** **26/26 PASS**, bao phủ đủ 8 mã quy tắc, lan truyền F1/F2, kiểm thử biên đúng `60 / 61` giây, trần 100 điểm, đào nguyên tử trên `ban_tam`, xuất SAR JSON và phát hiện 8 dạng tấn công sửa dữ liệu.
+- **Đo hiệu năng PoW cục bộ:** khảo sát độ khó từ `d = 0` đến `d = 5`, ghi nhận số lần thử tăng theo quy luật hàm mũ bám sát kỳ vọng lý thuyết `16^d`.
 
 ---
 
-## 6. Kết quả kiểm chứng thực nghiệm
+## 6. Hạn chế và hướng phát triển
 
-### 6.1. Phiên bản Python (`aml_core.py`)
-
-- **Kiểm thử đơn vị (`test_aml.py`):** 17/17 ca đạt (khởi tạo genesis, tạo ví, cấp coin, chuyển tiền, chữ ký ECDSA, đóng băng hai chiều, mempool, các luật AML và ánh xạ giai đoạn).
-- **Kiểm chứng mở rộng theo báo cáo:** 26/26 ca đạt, bao phủ đủ 8 mã quy tắc, lan truyền F1/F2, biên thời gian 60/61 giây, trần 100 điểm, đào nguyên tử trên `ban_tam` và phát hiện 8 dạng can thiệp dữ liệu (sửa số tiền, sửa chữ ký, phá liên kết hash, sửa số dư, cắt ghép block...).
-
-### 6.2. Phiên bản Solidity (`AMLCore.sol`)
-
-Biên dịch với `solc 0.8.28`, kiểm thử tự động 34/34 ca đạt trên máy ảo EVM cục bộ (`web3.py 7.3.0`, `eth-tester 0.14.0b1`, `py-evm 0.12.1b1`, `EVM = shanghai`):
-
-| Cấu hình biên dịch | Creation Bytecode | Runtime Bytecode | Tỷ lệ so với trần EIP-170 (24.576 B) | Gas triển khai (`Deploy`) |
-|---|---:|---:|---:|---:|
-| `Shanghai`, Optimizer OFF | 24.560 B | 24.457 B | 99,5% | 5.374.529 gas |
-| `Shanghai`, Optimizer ON (`runs=200`) | 14.862 B | 14.809 B | 60,3% | 3.301.722 gas (-38,6%) |
-| `Cancun`, Optimizer ON (`runs=200`) | 14.841 B | 14.788 B | 60,2% | - |
-
-Một số mức tiêu thụ gas tiêu biểu khi bật Optimizer (`runs=200`):
-- `taoVi` (từ ví thứ 2): `77.284` gas; `capCoin`: `75.185` gas; `doiTheoDoi`: `57.180` gas; `doiDongBang`: `49.856` gas.
-- `chuyenTien` bình thường (0 điểm): `306.041` gas; kích hoạt 1 luật không sinh SAR (`GIA_TRI_LON` / `CHUYEN_TIEP_NHANH`): `376.014` - `407.857` gas; kích hoạt nhiều luật và lập SAR (75 - 100 điểm): `1.020.789` - `1.081.083` gas.
-- `capNhatLanTruyen` đồng bộ theo lô `10 / 50 / 100` giao dịch: `203.334 / 436.154 / 727.179` gas (~5.800 gas cho mỗi giao dịch tăng thêm trong lô).
+- **Phạm vi mô phỏng:** hệ thống chạy trên một tiến trình cục bộ lưu trạng thái trong RAM, chưa có mạng ngang hàng (P2P), cơ chế lưu trữ bền vững, phân quyền tách biệt khóa ký hoặc dữ liệu định danh KYC thực tế.
+- **Đánh giá thuật toán:** sử dụng bộ luật cố định kết hợp truy vết đồ thị tối đa 2 bước (F1/F2) trên kịch bản tổng hợp, chưa có bộ dữ liệu giao dịch thực gắn nhãn để đo precision, recall hay tỷ lệ báo động giả.
+- **Hướng mở rộng:** lưu phiên bản chính sách `vi_theo_doi` / `vi_dong_bang` theo thời điểm, lập chỉ mục lịch sử giao dịch theo ví để tối ưu truy vấn, tách dịch vụ quản lý khóa và tích hợp lưu trữ cơ sở dữ liệu cùng biểu đồ trực quan hóa dòng tiền.
 
 ---
 
-## 7. Hạn chế của mô phỏng và hướng phát triển
+## 7. Tài liệu tham khảo chính
 
-- **Môi trường cục bộ:** phiên bản Python chạy trong một tiến trình trên RAM, chưa có mạng ngang hàng P2P, đồng bộ nhiều nút hay lưu trữ bền vững vào cơ sở dữ liệu; phiên bản Solidity kiểm chứng trên Remix VM / PyEVM.
-- **Thuật toán chấm điểm:** sử dụng bộ luật cố định kết hợp truy vết đồ thị tối đa 2 bước (F1/F2), chưa tích hợp mô hình học máy trên tập dữ liệu giao dịch có nhãn thực tế nên chưa đo precision/recall hay tỷ lệ báo động giả ngoài dữ liệu mô phỏng.
-- **Khả năng mở rộng:** các hàm đọc lịch sử toàn phần như `timDuongDi()` và `kiemTraChuoi()` trên Solidity phù hợp cho quy mô mô phỏng; khi dữ liệu lớn cần kết hợp lập chỉ mục ngoài chuỗi (indexer / event log).
-
----
-
-## 8. Tài liệu tham khảo chính
-
-1. V. Chandola, A. Banerjee, and V. Kumar, "Anomaly Detection: A Survey," *ACM Computing Surveys*, vol. 41, no. 3, art. 15, Jul. 2009.
-2. FATF, *Virtual Assets Red Flag Indicators of Money Laundering and Terrorist Financing*, Paris, France: FATF, Sep. 2020.
-3. FINTRAC, *Money laundering and terrorist financing indicators - Virtual currency transactions*, Ottawa, Canada.
-4. NIST, *Secure Hash Standard (SHS)*, FIPS PUB 180-4, Aug. 2015.
-5. T. Pornin, *Deterministic Usage of the Digital Signature Algorithm (DSA) and Elliptic Curve Digital Signature Algorithm (ECDSA)*, IETF RFC 6979, Aug. 2013.
-6. Ethereum Foundation, *Solidity Documentation (v0.8.20+)* và *EIP-170: Contract Code Size Limit*.
+1. National Institute of Standards and Technology (NIST), *Secure Hash Standard (SHS)*, FIPS PUB 180-4, Aug. 2015.
+2. T. Pornin, "Deterministic Usage of the Digital Signature Algorithm (DSA) and Elliptic Curve Digital Signature Algorithm (ECDSA)," IETF RFC 6979, Aug. 2013.
+3. V. Chandola, A. Banerjee, and V. Kumar, "Anomaly detection: A survey," *ACM Computing Surveys*, vol. 41, no. 3, Art. no. 15, pp. 1-58, Jul. 2009.
+4. Financial Transactions and Reports Analysis Centre of Canada (FINTRAC), *Money laundering and terrorist financing indicators - Virtual currency transactions*.
+5. Financial Action Task Force (FATF), *Virtual Assets Red Flag Indicators of Money Laundering and Terrorist Financing*, Sep. 2020.
